@@ -63,6 +63,15 @@ td:last-child{text-align:right}
 .bt div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px}
 .bt .big{font-size:24px;font-weight:700}
 .foot{font-size:13px;color:var(--mute);margin:28px 0 12px}
+.scan{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;margin:14px 0}
+.scan h2{margin:0 0 4px}
+.btns{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:8px;margin:12px 0 6px}
+.bar{height:6px;background:var(--line);border-radius:99px;overflow:hidden;margin:6px 0}
+.bar i{display:block;height:100%;width:0;background:var(--acc)}
+.hit{width:100%;text-align:left;font-weight:500;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;margin-top:8px;min-height:44px}
+.hit b{font-size:17px}.hit .d{grid-column:1/-1;font-size:13px;color:var(--mute)}
+.hit .tag{color:#fff}.hit .tag.b{background:var(--buy)}.hit .tag.s{background:var(--sell)}
+h3{font-size:16px;margin:16px 0 2px}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -71,6 +80,18 @@ td:last-child{text-align:right}
 <h1>CRT Emir</h1>
 <p class="sub">Sembolü yaz, Analiz et'e bas. Binance USDⓈ-M vadeli verisiyle aylık, haftalık ve günlük CRT kurulumlarını kontrol eder.</p>
 
+<section class="scan">
+  <h2>Piyasa taraması</h2>
+  <p class="sub" id="scmeta">Binance vadeli USDT çiftlerini aynı kurallarla tarar. Hacmi düşük coinler elenir.</p>
+  <div class="btns"><button id="scan" type="button">Piyasayı tara</button><button id="mbt" class="ghost" type="button">Piyasa backtest</button></div>
+  <div class="bar" aria-hidden="true"><i id="scbar"></i></div>
+  <p class="status" id="scst" aria-live="polite"></p>
+  <h3>İşleme girilebilir</h3><div id="hits"><p class="sub">Henüz tarama yapılmadı.</p></div>
+  <h3>Takip listesi</h3><p class="sub">Açık mumda sweep oldu; mum seviyenin içinde kapanırsa emre dönüşür.</p><div id="watch"></div>
+  <div id="mbtout"></div>
+</section>
+
+<h2>Tek coin analizi</h2>
 <form id="f">
   <label class="full">Sembol<input id="sym" value="BTCUSDT" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
   <label>Bakiye (USDT)<input id="bal" type="number" inputmode="decimal" value="1000" step="any"></label>
@@ -107,7 +128,7 @@ const $ = id => document.getElementById(id);
 const SET = [
   ["ATR_N","ATR periyodu",14],["StopATR","Stop tamponu (ATR katı)",0.25],["MinAralik","Min. aralık (ATR katı)",0.5],
   ["MinRR1","Min. R:R TP1",1],["MinRR2","Min. R:R TP2",2],["OTE_Alt","OTE alt",0.62],["OTE_Ust","OTE üst",0.79],
-  ["OTE_Orta","OTE orta",0.705],["MMR","Bakım marjini (MMR) %",1],["MinPay","Min. güvenlik payı %",1]
+  ["OTE_Orta","OTE orta",0.705],["MMR","Bakım marjini (MMR) %",1],["MinPay","Min. güvenlik payı %",1],["MinVol","Taramada min. 24s hacim (milyon USDT)",10],["AutoScan","Açılışta otomatik tara (1 = evet, 0 = hayır)",1]
 ];
 const TFS = [["Aylık","1M"],["Haftalık","1w"],["Günlük","1d"]];
 const store = {get(k,d){try{const v=localStorage.getItem("crt_"+k);return v===null?d:v}catch(e){return d}},set(k,v){try{localStorage.setItem("crt_"+k,v)}catch(e){}}};
@@ -122,11 +143,20 @@ $("set").innerHTML = SET.map(([k,l,d])=>`<label>${esc(l)}<input id="s_${k}" type
 for (const id of ["sym","bal","risk","lev","tout"]) $(id).value = store.get(id,$(id).value);
 const cfg = () => { const c={}; for (const [k] of SET) c[k]=+$("s_"+k).value; c.MMR/=100; c.MinPay/=100; return c; };
 
-async function klines(sym, iv){
-  const u = `https://fapi.binance.com/fapi/v1/klines?symbol=${encodeURIComponent(sym)}&interval=${iv}&limit=500`;
-  const r = await fetch(u);
-  if (!r.ok) { let m=""; try{m=(await r.json()).msg}catch(e){} throw new Error(r.status===400?"Sembol bulunamadı: "+sym:"Binance hatası "+r.status+(m?": "+m:"")); }
-  return (await r.json()).map(k=>({t:k[0],o:+k[1],h:+k[2],l:+k[3],c:+k[4]}));
+const API = "https://fapi.binance.com/fapi/v1/";
+const wait = ms => new Promise(r=>setTimeout(r,ms));
+async function get(path){
+  for (let a=0;;a++){
+    const r = await fetch(API+path);
+    if ((r.status===429||r.status===418) && a<2){ await wait(3000*(a+1)); continue; }
+    if (!r.ok){ let m=""; try{m=(await r.json()).msg}catch(e){} const e=new Error((r.status===400?"Geçersiz istek":"Binance hatası "+r.status)+(m?": "+m:"")); e.status=r.status; throw e; }
+    return r.json();
+  }
+}
+async function klines(sym, iv, limit=500){
+  try{
+    return (await get(`klines?symbol=${encodeURIComponent(sym)}&interval=${iv}&limit=${limit}`)).map(k=>({t:k[0],o:+k[1],h:+k[2],l:+k[3],c:+k[4]}));
+  }catch(e){ if (e.status===400) throw new Error("Sembol bulunamadı: "+sym); throw e; }
 }
 
 // ---- same rules as the Excel Hesap/Panel sheets ----
@@ -229,7 +259,7 @@ function backtest(rows, C, N){
     res.push({R,ok});
   }
   const st=a=>({n:a.length,win:a.length?a.filter(x=>x.R>0).length/a.length:"",avg:a.length?a.reduce((s,x)=>s+x.R,0)/a.length:"",tot:a.reduce((s,x)=>s+x.R,0)});
-  return {all:st(res),ok:st(res.filter(x=>x.ok))};
+  return {all:st(res),ok:st(res.filter(x=>x.ok)),res,st};
 }
 
 function render(sym, res, bt, u){
@@ -277,6 +307,94 @@ function render(sym, res, bt, u){
     box("Toplam R (tümü)",f2(bt.all.tot)), box("Toplam R (filtreli)",f2(bt.ok.tot))].join("") : "";
 }
 
+
+// ---- market scan ----
+const userIn = () => ({bal:+$("bal").value, risk:+$("risk").value/100, lev:Math.max(1,Math.floor(+$("lev").value||1))});
+async function pool(items, n, fn, tick){
+  let i=0, done=0; const out=new Array(items.length);
+  await Promise.all(Array.from({length:Math.min(n,items.length)}, async()=>{
+    while (i<items.length){ const k=i++; try{ out[k]=await fn(items[k]); }catch(e){ out[k]=null; } tick(++done); }
+  }));
+  return out;
+}
+async function universe(C){
+  const [info, tk] = await Promise.all([get("exchangeInfo"), get("ticker/24hr")]);
+  const vol = {}; for (const t of tk) vol[t.symbol] = +t.quoteVolume;
+  return info.symbols.filter(x=>x.contractType==="PERPETUAL"&&x.quoteAsset==="USDT"&&x.status==="TRADING")
+    .map(x=>x.symbol).filter(sym=>(vol[sym]||0) >= C.MinVol*1e6).sort((a,b)=>vol[b]-vol[a]);
+}
+const prog = (done, n, label) => { $("scbar").style.width = (n?done/n*100:0)+"%"; $("scst").textContent = `${label} ${done}/${n}`; };
+function showScan(d){
+  if (!d) return;
+  const hit = h => `<button class="hit" type="button" data-sym="${esc(h.sym)}"><b>${esc(h.sym)}</b><span class="tag ${h.side==="ALIŞ"?"b":"s"}">${esc(h.tf)} ${esc(h.side)}</span><span class="d">Giriş ${fp(h.entry)} · Stop ${fp(h.stop)} · TP1 ${fp(h.tp1)} · TP2 ${fp(h.tp2)} · R:R ${f2(h.rr1)}/${f2(h.rr2)} · en fazla ${h.lev}x</span></button>`;
+  const w = h => `<button class="hit" type="button" data-sym="${esc(h.sym)}"><b>${esc(h.sym)}</b><span class="tag">${esc(h.tf)} ${esc(h.side)}</span><span class="d">Seviye ${fp(h.level)} · son fiyat ${fp(h.price)}</span></button>`;
+  $("hits").innerHTML = d.hits.length ? d.hits.map(hit).join("") : '<p class="sub">Şu an bütün şartları sağlayan coin yok.</p>';
+  $("watch").innerHTML = d.watch.length ? d.watch.map(w).join("") : '<p class="sub">Takipte coin yok.</p>';
+  $("scmeta").textContent = `Son tarama: ${new Date(d.time).toLocaleString("tr-TR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})} · ${d.n} coin tarandı (24s hacim ≥ ${d.minVol} milyon USDT).`;
+}
+let scanning=false;
+async function scan(){
+  if (scanning) return; scanning=true; $("scan").disabled=true; $("mbt").disabled=true;
+  $("scst").className="status"; const C=cfg(), u=userIn();
+  try{
+    $("scst").textContent="Coin listesi alınıyor…";
+    const list = await universe(C);
+    const rows = await pool(list, 6, async sym=>{
+      const data = await Promise.all(TFS.map(([,iv])=>klines(sym,iv,20)));
+      return {sym, res: build(data.map(r=>analyze(r,C)),C,u)};
+    }, d=>prog(d,list.length,"Taranıyor"));
+    const hits=[], watch=[];
+    rows.forEach(r=>{ if(!r) return;
+      r.res.forEach((x,i)=>{ if (x.none) return;
+        const t=x.sigT;
+        if (t&&t.ok) hits.push({sym:r.sym,tf:x.name,i,side:t.side,entry:t.entry,stop:t.stop,tp1:t.tp1,tp2:t.tp2,rr1:t.rr1,rr2:t.rr2,lev:t.levUse});
+        x.pend.forEach(p=>{ if (p.f==="Uygun" && p.durum.startsWith("Sweep oldu")) watch.push({sym:r.sym,tf:x.name,i,side:p.side,level:p.entry,price:x.a.o.c}); });
+      });
+    });
+    hits.sort((a,b)=>a.i-b.i||b.rr2-a.rr2); watch.sort((a,b)=>a.i-b.i);
+    const d={time:Date.now(),n:list.length,minVol:C.MinVol,hits,watch,fail:rows.filter(x=>!x).length};
+    store.set("scan",JSON.stringify(d)); showScan(d);
+    $("scst").textContent = `Tamamlandı: ${hits.length} işleme girilebilir, ${watch.length} takipte.` + (d.fail?` ${d.fail} coin okunamadı.`:"");
+  }catch(e){
+    $("scst").className="status err";
+    $("scst").textContent = e instanceof TypeError ? "Binance'e bağlanılamadı. İnternet bağlantını kontrol et." : e.message;
+  }finally{ scanning=false; $("scan").disabled=false; $("mbt").disabled=false; }
+}
+async function marketBacktest(){
+  if (scanning) return; scanning=true; $("scan").disabled=true; $("mbt").disabled=true;
+  $("scst").className="status"; const C=cfg(); const N=Math.max(1,Math.floor(+$("tout").value||7));
+  try{
+    $("scst").textContent="Coin listesi alınıyor…";
+    const list = await universe(C);
+    const out = await pool(list, 4, async sym=>{
+      const rows = await klines(sym,"1d",500);
+      return rows.length>30 ? {sym, bt:backtest(rows,C,N)} : null;
+    }, d=>prog(d,list.length,"Backtest"));
+    const ok = out.filter(Boolean), all=[].concat(...ok.map(x=>x.bt.res)), st=ok.length?ok[0].bt.st:null;
+    if (!st) throw new Error("Backtest için veri alınamadı.");
+    const A=st(all), F=st(all.filter(x=>x.ok));
+    const best = ok.map(x=>({sym:x.sym,n:x.bt.ok.n,tot:x.bt.ok.tot})).filter(x=>x.n>=3).sort((a,b)=>b.tot-a.tot).slice(0,5);
+    const box=(l,v)=>`<div><div class="sub">${esc(l)}</div><div class="big">${esc(v)}</div></div>`;
+    $("mbtout").innerHTML = `<h3>Piyasa backtest (günlük, ${ok.length} coin)</h3><div class="bt">`+[
+      box("Tüm sinyaller",A.n+" işlem"),box("Filtreye uyanlar",F.n+" işlem"),
+      box("Kazanma (tümü)",pc(A.win)),box("Kazanma (filtreli)",pc(F.win)),
+      box("Ortalama R (tümü)",f2(A.avg)),box("Ortalama R (filtreli)",f2(F.avg))].join("")+`</div>`+
+      (best.length?`<p class="sub">Filtreli toplam R'ı en yüksek coinler (en az 3 işlem): ${best.map(b=>esc(b.sym)+" "+f2(b.tot)).join(", ")}</p>`:"")+
+      `<p class="sub">Komisyon dahil değil (yaklaşık 0,05R/işlem). Ortalama R filtreli sütunda belirgin şekilde 0'ın üstündeyse kurallar bu dönemde işe yaramış demektir.</p>`;
+    $("scst").textContent="Backtest tamamlandı.";
+  }catch(e){
+    $("scst").className="status err";
+    $("scst").textContent = e instanceof TypeError ? "Binance'e bağlanılamadı." : e.message;
+  }finally{ scanning=false; $("scan").disabled=false; $("mbt").disabled=false; }
+}
+$("scan").addEventListener("click", scan);
+$("mbt").addEventListener("click", marketBacktest);
+for (const id of ["hits","watch"]) $(id).addEventListener("click", e=>{
+  const b=e.target.closest(".hit"); if (!b) return;
+  $("sym").value=b.dataset.sym; run().then(()=>$("card").scrollIntoView({behavior:"smooth",block:"start"}));
+});
+try{ showScan(JSON.parse(store.get("scan","null"))); }catch(e){}
+
 let busy=false;
 async function run(){
   if (busy) return; busy=true;
@@ -299,9 +417,11 @@ async function run(){
 }
 $("f").addEventListener("submit", e=>{ e.preventDefault(); run(); });
 setInterval(()=>{ if (document.visibilityState==="visible") run(); }, 5*60*1000);
-document.addEventListener("visibilitychange", ()=>{ if (document.visibilityState==="visible") run(); });
-window.CRT = {analyze, build, backtest, trade};
-run();
+const autoScan = () => { let last=0; try{ last=JSON.parse(store.get("scan","null"))?.time||0 }catch(e){}
+  if (location.hash==="#tara" || (cfg().AutoScan===1 && Date.now()-last > 60*60*1000)) scan(); };
+document.addEventListener("visibilitychange", ()=>{ if (document.visibilityState==="visible") run().then(autoScan); });
+window.CRT = {analyze, build, backtest, trade, scan, marketBacktest};
+run().then(autoScan);
 }
 </script>
 </body>
