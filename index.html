@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>CRT Emir</title>
+<meta name="claude:search" content="Kripto vadeli işlemler için CRT (candle range theory) emir kartı. Sembol girilir, aylık, haftalık ve günlük mumlara göre giriş, stop, hedef, miktar ve güvenli kaldıraç hesaplanır. Mobil, ana ekrana eklenebilen tek sayfalık uygulama.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="CRT Emir">
+<meta name="theme-color" content="#141517">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="manifest" href="manifest.json">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e9eaec,#141517);--card:light-dark(#ffffff,#1d1f22);--ink:light-dark(#111214,#eceef0);--mute:light-dark(#5b6068,#9aa0a8);--line:light-dark(#d3d5d9,#2c2f33);--acc:#ff4f00;--buy:#0f8a4b;--sell:#c8252c}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Geist,system-ui,-apple-system,sans-serif;overflow-x:clip;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+main{max-width:720px;margin:0 auto;padding:16px}
+h1{font-size:32px;line-height:1.05;margin:8px 0 4px;font-weight:700}
+h2{font-size:20px;margin:28px 0 10px}
+p{margin:6px 0}
+.sub{color:var(--mute);font-size:14px}
+form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:14px 0}
+label{display:grid;gap:4px;font-size:13px;color:var(--mute)}
+input{font:inherit;font-size:16px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);min-height:44px;width:100%}
+input:focus-visible,button:focus-visible,summary:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+#sym{text-transform:uppercase}
+.full{grid-column:1/-1}
+button{font:inherit;font-weight:700;min-height:48px;border:0;border-radius:12px;background:var(--acc);color:#fff;padding:0 16px;cursor:pointer}
+button.ghost{background:transparent;color:var(--ink);border:1px solid var(--line);font-weight:500}
+.status{font-size:14px;color:var(--mute);min-height:22px}
+.status.err{color:var(--sell);font-weight:500}
+.order{border-radius:18px;padding:18px;background:var(--card);border:1px solid var(--line)}
+.order.buy{background:var(--buy);color:#fff;border:0}
+.order.sell{background:var(--sell);color:#fff;border:0}
+.order .head{font-size:24px;font-weight:700;line-height:1.15}
+.order .why{font-size:14px;opacity:.85;margin-top:4px}
+.kv{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;margin-top:14px}
+.kv div{padding:9px 0;border-top:1px solid rgba(255,255,255,.25)}
+.order:not(.buy):not(.sell) .kv div{border-color:var(--line)}
+.kv .v{font-size:20px;font-weight:700;text-align:right;font-variant-numeric:tabular-nums}
+.kv .n{font-size:12px;opacity:.8;grid-column:1/-1;border:0;padding:0 0 6px}
+.copy{margin-top:14px;width:100%;background:rgba(0,0,0,.25)}
+.after{font-size:14px;color:var(--mute);padding-left:18px}
+.rows{display:grid;gap:8px}
+.row{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px}
+.row b{font-size:16px}
+.tag{font-size:12px;font-weight:700;padding:3px 8px;border-radius:99px;background:var(--line);align-self:start;white-space:nowrap}
+.tag.ok{background:var(--buy);color:#fff}.tag.no{background:var(--sell);color:#fff}
+.row .d{grid-column:1/-1;font-size:14px;color:var(--mute)}
+.num{font-variant-numeric:tabular-nums;font-weight:700}
+details{background:var(--card);border:1px solid var(--line);border-radius:12px;margin-bottom:8px}
+summary{padding:14px;font-weight:700;cursor:pointer;min-height:44px}
+details .in{padding:0 14px 14px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+td{padding:6px 0;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
+td:last-child{text-align:right}
+.bt{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.bt div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px}
+.bt .big{font-size:24px;font-weight:700}
+.foot{font-size:13px;color:var(--mute);margin:28px 0 12px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<h1>CRT Emir</h1>
+<p class="sub">Sembolü yaz, Analiz et'e bas. Binance USDⓈ-M vadeli verisiyle aylık, haftalık ve günlük CRT kurulumlarını kontrol eder.</p>
+
+<form id="f">
+  <label class="full">Sembol<input id="sym" value="BTCUSDT" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
+  <label>Bakiye (USDT)<input id="bal" type="number" inputmode="decimal" value="1000" step="any"></label>
+  <label>Risk %<input id="risk" type="number" inputmode="decimal" value="1" step="any"></label>
+  <label>Kaldıraç üst sınırı (x)<input id="lev" type="number" inputmode="numeric" value="10" step="1" min="1"></label>
+  <label>Zaman aşımı (günlük mum, backtest)<input id="tout" type="number" inputmode="numeric" value="7" step="1" min="1"></label>
+  <button class="full" id="go" type="submit">Analiz et</button>
+</form>
+<p class="status" id="st" aria-live="polite"></p>
+
+<section id="card"></section>
+
+<h2>Zaman dilimi özeti</h2>
+<div class="rows" id="sum"></div>
+
+<h2>Alarm seviyeleri</h2>
+<p class="sub">Bu fiyatlara emir girme, alarm kur. Fiyat seviyenin ötesine iğne atıp mum seviyenin içinde kapanırsa, mum kapanınca yukarıda emir oluşur.</p>
+<div class="rows" id="alarms"></div>
+
+<h2>Detaylar</h2>
+<div id="detail"></div>
+
+<h2>Backtest (günlük)</h2>
+<p class="sub">Son 500 günlük mumda aynı kurallar. Sonuçlar R cinsinden: 1R = stop olursan kaybedeceğin tutar. Komisyon dahil değil.</p>
+<div class="bt" id="bt"></div>
+
+<details class="foot"><summary>Ayarlar</summary><div class="in" id="set"></div></details>
+<p class="foot">Veri: fapi.binance.com, mum sınırı 00:00 UTC. Likidasyon izole marjinde tahmindir. Bu bir hesap aracıdır, yatırım tavsiyesi değildir.</p>
+</main>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const SET = [
+  ["ATR_N","ATR periyodu",14],["StopATR","Stop tamponu (ATR katı)",0.25],["MinAralik","Min. aralık (ATR katı)",0.5],
+  ["MinRR1","Min. R:R TP1",1],["MinRR2","Min. R:R TP2",2],["OTE_Alt","OTE alt",0.62],["OTE_Ust","OTE üst",0.79],
+  ["OTE_Orta","OTE orta",0.705],["MMR","Bakım marjini (MMR) %",1],["MinPay","Min. güvenlik payı %",1]
+];
+const TFS = [["Aylık","1M"],["Haftalık","1w"],["Günlük","1d"]];
+const store = {get(k,d){try{const v=localStorage.getItem("crt_"+k);return v===null?d:v}catch(e){return d}},set(k,v){try{localStorage.setItem("crt_"+k,v)}catch(e){}}};
+const esc = s => String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fp = x => { if (x===""||x==null||!isFinite(x)) return "–"; const a=Math.abs(x); const d=a>=1000?2:a>=1?4:8; return x.toLocaleString("tr-TR",{minimumFractionDigits:d,maximumFractionDigits:d}); };
+const fq = x => (x===""||!isFinite(x))?"–":x.toLocaleString("tr-TR",{maximumSignificantDigits:5});
+const f2 = x => (x===""||!isFinite(x))?"–":x.toLocaleString("tr-TR",{minimumFractionDigits:2,maximumFractionDigits:2});
+const pc = x => (x===""||!isFinite(x))?"–":"%"+(x*100).toLocaleString("tr-TR",{maximumFractionDigits:1});
+const dt = t => new Date(t).toLocaleDateString("tr-TR",{timeZone:"UTC"});
+
+$("set").innerHTML = SET.map(([k,l,d])=>`<label>${esc(l)}<input id="s_${k}" type="number" step="any" inputmode="decimal" value="${esc(store.get("s_"+k,d))}"></label>`).join("");
+for (const id of ["sym","bal","risk","lev","tout"]) $(id).value = store.get(id,$(id).value);
+const cfg = () => { const c={}; for (const [k] of SET) c[k]=+$("s_"+k).value; c.MMR/=100; c.MinPay/=100; return c; };
+
+async function klines(sym, iv){
+  const u = `https://fapi.binance.com/fapi/v1/klines?symbol=${encodeURIComponent(sym)}&interval=${iv}&limit=500`;
+  const r = await fetch(u);
+  if (!r.ok) { let m=""; try{m=(await r.json()).msg}catch(e){} throw new Error(r.status===400?"Sembol bulunamadı: "+sym:"Binance hatası "+r.status+(m?": "+m:"")); }
+  return (await r.json()).map(k=>({t:k[0],o:+k[1],h:+k[2],l:+k[3],c:+k[4]}));
+}
+
+// ---- same rules as the Excel Hesap/Panel sheets ----
+function analyze(rows, C){
+  const n = rows.length; if (n < 4) return null;
+  const o = rows[n-1], m2 = rows[n-2], m1 = rows[n-3], m0 = rows[n-4];
+  const k = Math.min(C.ATR_N, n-1);
+  let s=0; for (let i=n-1-k;i<n-1;i++) s += rows[i].h-rows[i].l;
+  const atr = s/k, H1=m2.h, L1=m2.l, EQ1=(H1+L1)/2;
+  const konum = o.c >= EQ1 ? "Pahalı" : "Ucuz";
+  const rok1 = atr>0 && (H1-L1)/atr >= C.MinAralik;
+  const bear = m2.h>m1.h && m2.c<m1.h && m2.c>m1.l, bull = m2.l<m1.l && m2.c>m1.l && m2.c<m1.h;
+  const sig = bear&&bull ? "BELİRSİZ" : bear ? "SATIŞ" : bull ? "ALIŞ" : "Yok";
+  const rokS = atr>0 && (m1.h-m1.l)/atr >= C.MinAralik;
+  const R = H1-L1;
+  const fvg = m2.l>m0.h ? ["Bullish",m2.l,m0.h] : m2.h<m0.l ? ["Bearish",m0.l,m2.h] : ["Yok","",""];
+  return {o,m1,m2,atr,H1,L1,EQ1,konum,rok1,sig,rokS,fvg,
+    ote:{bl:H1-C.OTE_Ust*R,bm:H1-C.OTE_Orta*R,bh:H1-C.OTE_Alt*R,sl:L1+C.OTE_Alt*R,sm:L1+C.OTE_Orta*R,sh:L1+C.OTE_Ust*R},
+    lqH:Math.max(m0.h,m1.h,m2.h), lqL:Math.min(m0.l,m1.l,m2.l), d1:m2.t, d0:o.t};
+}
+function trade(side, entry, stop, tp1, tp2, C, u){
+  const risk = Math.abs(entry-stop);
+  const dir = side==="ALIŞ"?1:-1;
+  const rr1 = risk? dir*(tp1-entry)/risk : "", rr2 = risk? dir*(tp2-entry)/risk : "";
+  const qty = risk? u.bal*u.risk/risk : "";
+  const sr = stop/entry;
+  let maxL = side==="ALIŞ" ? 1/(1-(sr-C.MinPay)*(1-C.MMR)) : 1/((sr+C.MinPay)*(1+C.MMR)-1);
+  maxL = isFinite(maxL)&&maxL>0 ? Math.max(0,Math.min(125,Math.floor(maxL))) : 0;
+  const levUse = Math.min(u.lev, maxL);
+  const lev = levUse>=1 ? levUse : u.lev;
+  const liq = side==="ALIŞ" ? entry*(1-1/lev)/(1-C.MMR) : entry*(1+1/lev)/(1+C.MMR);
+  const margin = qty*entry/lev;
+  return {side,entry,stop,tp1,tp2,rr1,rr2,qty,maxL,levUse,liq,margin};
+}
+function filt(t, rok, htf, C){
+  if (t.rr1 < C.MinRR1) return "R:R düşük (TP1)";
+  if (t.rr2 < C.MinRR2) return "R:R düşük (TP2)";
+  if (!rok) return "Aralık dar";
+  if (!htf) return "Üst TF çelişiyor";
+  return "Uygun";
+}
+function build(all, C, u){
+  const out = [];
+  all.forEach((a,i)=>{
+    const name = TFS[i][0];
+    if (!a){ out.push({name,none:true}); return; }
+    const up = i>0 ? all[i-1] : null;
+    const htfB = !up || up.konum==="Ucuz", htfS = !up || up.konum==="Pahalı";
+    const pend = ["ALIŞ","SATIŞ"].map(side=>{
+      const t = side==="ALIŞ" ? trade(side,a.L1,Math.min(a.L1,a.o.l)-C.StopATR*a.atr,a.EQ1,a.H1,C,u)
+                              : trade(side,a.H1,Math.max(a.H1,a.o.h)+C.StopATR*a.atr,a.EQ1,a.L1,C,u);
+      t.f = filt(t,a.rok1,side==="ALIŞ"?htfB:htfS,C);
+      t.durum = side==="ALIŞ"
+        ? (a.o.c<a.L1?"Fiyat CRTL altında: kapanış CRTL üstüne dönmeli":a.o.l<a.L1?"Sweep oldu: kapanış CRTL üstünde kalırsa ALIŞ":"Sweep bekleniyor (CRTL altına iğne)")
+        : (a.o.c>a.H1?"Fiyat CRTH üstünde: kapanış CRTH altına dönmeli":a.o.h>a.H1?"Sweep oldu: kapanış CRTH altında kalırsa SATIŞ":"Sweep bekleniyor (CRTH üstüne iğne)");
+      return t;
+    });
+    let sigT = null;
+    if (a.sig==="ALIŞ"||a.sig==="SATIŞ"){
+      const buy = a.sig==="ALIŞ", eq=(a.m1.h+a.m1.l)/2;
+      sigT = trade(a.sig,a.m2.c,buy?a.m2.l-C.StopATR*a.atr:a.m2.h+C.StopATR*a.atr,eq,buy?a.m1.h:a.m1.l,C,u);
+      sigT.f = filt(sigT,a.rokS,buy?htfB:htfS,C);
+      const o=a.o;
+      sigT.durum = (buy? sigT.entry>=eq : sigT.entry<=eq) ? "Kapanış EQ'yu geçmiş: TP1 yok, OTE'ye geri çekilme bekle"
+        : buy ? (o.c<a.m2.l?"İptal adayı: fiyat Mum 2 dibinin altında":o.h>=sigT.tp2?"TP2 görüldü":o.h>=eq?"TP1 görüldü: %50 kapat, stop girişe (BE)":"Aktif")
+              : (o.c>a.m2.h?"İptal adayı: fiyat Mum 2 tepesinin üstünde":o.l<=sigT.tp2?"TP2 görüldü":o.l<=eq?"TP1 görüldü: %50 kapat, stop girişe (BE)":"Aktif");
+      sigT.ok = sigT.f==="Uygun" && sigT.durum==="Aktif" && sigT.maxL>=1 && sigT.margin<=u.bal;
+      sigT.why = sigT.ok ? "Bütün şartlar sağlanıyor." : sigT.durum!=="Aktif" ? sigT.durum : sigT.f!=="Uygun" ? "Kural filtresi: "+sigT.f : sigT.maxL<1 ? "Stop çok uzak, güvenli kaldıraç yok." : "Bakiye bu işlem için yetersiz.";
+    }
+    out.push({name,a,pend,sigT});
+  });
+  return out;
+}
+
+// ---- backtest (same as Excel Backtest sheet) ----
+function backtest(rows, C, N){
+  const closed = rows.length-1; const res=[];
+  for (let d=14; d<closed; d++){
+    if (d+N > closed-1) break;
+    const c=rows[d], p=rows[d-1];
+    const bear=c.h>p.h&&c.c<p.h&&c.c>p.l, bull=c.l<p.l&&c.c>p.l&&c.c<p.h;
+    if (bear&&bull) continue;
+    const eq=(p.h+p.l)/2; let side=0;
+    if (bear&&c.c>eq) side=-1; else if (bull&&c.c<eq) side=1; else continue;
+    let s=0; for(let k=d-13;k<=d;k++) s+=rows[k].h-rows[k].l; const atr=s/14;
+    const e=c.c, stop=side>0?c.l-C.StopATR*atr:c.h+C.StopATR*atr, tp2=side>0?p.h:p.l, risk=Math.abs(e-stop);
+    const rr1=side*(eq-e)/risk, rr2=side*(tp2-e)/risk;
+    const ok = rr1>=C.MinRR1 && rr2>=C.MinRR2 && (p.h-p.l)/atr>=C.MinAralik;
+    const fut=rows.slice(d+1,d+1+N);
+    const first=f=>{const i=fut.findIndex(f);return i<0?99:i+1};
+    let kS,kT1,kT2,kBE;
+    if (side>0){kS=first(r=>r.l<=stop);kT1=first(r=>r.h>=eq);kT2=first(r=>r.h>=tp2);
+      kBE=99; if(kT1<N){for(let k=kT1+1;k<=N;k++) if(fut[k-1].l<=e){kBE=k;break}}}
+    else{kS=first(r=>r.h>=stop);kT1=first(r=>r.l<=eq);kT2=first(r=>r.l<=tp2);
+      kBE=99; if(kT1<N){for(let k=kT1+1;k<=N;k++) if(fut[k-1].h>=e){kBE=k;break}}}
+    const mark=side*(rows[d+N].c-e)/risk;
+    let R;
+    if (kS===99&&kT1===99) R=mark; else if (kS<=kT1) R=-1;
+    else R=.5*rr1+(kT2<kBE?.5*rr2:(kBE<99?0:.5*mark));
+    res.push({R,ok});
+  }
+  const st=a=>({n:a.length,win:a.length?a.filter(x=>x.R>0).length/a.length:"",avg:a.length?a.reduce((s,x)=>s+x.R,0)/a.length:"",tot:a.reduce((s,x)=>s+x.R,0)});
+  return {all:st(res),ok:st(res.filter(x=>x.ok))};
+}
+
+function render(sym, res, bt, u){
+  const pick = res.find(r=>r.sigT&&r.sigT.ok);
+  const coin = sym.replace(/USDT$/,"");
+  if (pick){
+    const t=pick.sigT, buy=t.side==="ALIŞ";
+    const lines=[["Emir tipi",buy?"Limit ALIŞ (Long)":"Limit SATIŞ (Short)"],["Emir fiyatı",fp(t.entry)],["Stop",fp(t.stop)],
+      ["TP1 (pozisyonun %50'si)",fp(t.tp1)],["TP2 (kalan %50)",fp(t.tp2)],["Miktar",fq(t.qty)+" "+coin],
+      ["Kaldıraç (izole)",t.levUse+"x"],["Marjin",f2(t.margin)+" USDT"],["Stop olursa zarar",f2(u.bal*u.risk)+" USDT"],["Tahmini likidasyon",fp(t.liq)]];
+    const more = res.filter(r=>r.sigT&&r.sigT.ok).length>1 ? " Birden fazla zaman diliminde emir var; en üst zaman dilimi seçildi." : "";
+    const levNote = t.levUse<u.lev ? `<div class="n">Güvenlik payı için ${u.lev}x yerine ${t.levUse}x kullan.</div>` : "";
+    const txt = `${sym} ${pick.name} CRT\n${buy?"LİMİT ALIŞ":"LİMİT SATIŞ"} ${fp(t.entry)}\nStop ${fp(t.stop)}\nTP1 ${fp(t.tp1)} (%50)\nTP2 ${fp(t.tp2)}\nMiktar ${fq(t.qty)} ${coin}, ${t.levUse}x izole`;
+    $("card").innerHTML = `<div class="order ${buy?"buy":"sell"}"><div class="head">${esc(pick.name.toLocaleUpperCase("tr-TR"))} CRT: LİMİT ${t.side} EMRİ GİR</div>
+      <div class="why">Sweep ve içeride kapanış var, filtre uygun, güvenlik payı yeterli.${more}</div>
+      <div class="kv">${lines.map(([k,v])=>`<div>${esc(k)}</div><div class="v">${esc(v)}</div>`).join("")}${levNote}</div>
+      <button class="copy" id="cp" type="button">Emri kopyala</button></div>
+      <ul class="after"><li>TP1 dolunca pozisyonun yarısını kapat, stopu giriş fiyatına çek.</li><li>TP1 gelmeden zaman aşımı dolarsa kapat: günlükte 7, haftalıkta 6, aylıkta 3 mum.</li><li>Emir dolmadan durum "İptal adayı" ya da "TP1 görüldü" olursa emri iptal et.</li><li>Fiyat ve miktarı borsanın küsurat kurallarına göre yuvarla.</li></ul>`;
+    $("cp").onclick = async () => { try{ await navigator.clipboard.writeText(txt); $("cp").textContent="Kopyalandı"; }catch(e){ $("cp").textContent="Kopyalanamadı"; } };
+  } else {
+    $("card").innerHTML = `<div class="order"><div class="head">Şu an emir yok</div><div class="why">Nedenini özette, izlenecek fiyatları alarm listesinde görebilirsin.</div></div>`;
+  }
+  $("sum").innerHTML = res.map(r=>{
+    if (r.none) return `<div class="row"><b>${r.name}</b><span class="tag">Veri yok</span></div>`;
+    const t=r.sigT, tag = t ? (t.ok?'<span class="tag ok">EMİR VAR</span>':'<span class="tag">BEKLE</span>') : '<span class="tag">YOK</span>';
+    const d = t ? `${t.side} sinyali. ${t.why}` : "Son iki kapanmış mumda CRT sinyali yok.";
+    return `<div class="row"><b>${r.name}</b>${tag}<div class="d">${esc(d)}</div></div>`;
+  }).join("");
+  $("alarms").innerHTML = res.filter(r=>!r.none).flatMap(r=>r.pend.map(t=>
+    `<div class="row"><b>${r.name} ${t.side}</b><span class="num">${fp(t.entry)}</span><div class="d">${esc(t.durum)} · Filtre: ${esc(t.f)}</div></div>`)).join("");
+  $("detail").innerHTML = res.filter(r=>!r.none).map(r=>{
+    const a=r.a, s=r.sigT;
+    const rows=[["Son kapanmış mum",dt(a.d1)],["CRTH / CRTL",fp(a.H1)+" / "+fp(a.L1)],["EQ (%50)",fp(a.EQ1)],["Son fiyat",fp(a.o.c)],["Konum",a.konum],
+      ["ATR",fp(a.atr)],["OTE alış",fp(a.ote.bl)+" – "+fp(a.ote.bh)],["OTE satış",fp(a.ote.sl)+" – "+fp(a.ote.sh)],
+      ["Son 3 mum tepe / dip",fp(a.lqH)+" / "+fp(a.lqL)],["FVG",a.fvg[0]==="Yok"?"Yok":a.fvg[0]+" "+fp(a.fvg[2])+" – "+fp(a.fvg[1])],
+      ...r.pend.map(t=>[t.side+" kurulumu",`giriş ${fp(t.entry)}, stop ${fp(t.stop)}, R:R ${f2(t.rr1)}/${f2(t.rr2)}, en fazla ${t.maxL}x`]),
+      ...(s?[["Teyitli "+s.side,`giriş ${fp(s.entry)}, stop ${fp(s.stop)}, TP1 ${fp(s.tp1)}, TP2 ${fp(s.tp2)}, R:R ${f2(s.rr1)}/${f2(s.rr2)}`]]:[])];
+    return `<details><summary>${r.name}</summary><div class="in"><table>${rows.map(([k,v])=>`<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join("")}</table></div></details>`;
+  }).join("");
+  const box=(l,v)=>`<div><div class="sub">${esc(l)}</div><div class="big">${esc(v)}</div></div>`;
+  $("bt").innerHTML = bt ? [
+    box("Tüm sinyaller",bt.all.n+" işlem"), box("Filtreye uyanlar",bt.ok.n+" işlem"),
+    box("Kazanma (tümü)",pc(bt.all.win)), box("Kazanma (filtreli)",pc(bt.ok.win)),
+    box("Ortalama R (tümü)",f2(bt.all.avg)), box("Ortalama R (filtreli)",f2(bt.ok.avg)),
+    box("Toplam R (tümü)",f2(bt.all.tot)), box("Toplam R (filtreli)",f2(bt.ok.tot))].join("") : "";
+}
+
+let busy=false;
+async function run(){
+  if (busy) return; busy=true;
+  const sym = $("sym").value.trim().toUpperCase().replace(/[^A-Z0-9]/g,"");
+  $("sym").value = sym;
+  const u = {bal:+$("bal").value, risk:+$("risk").value/100, lev:Math.max(1,Math.floor(+$("lev").value||1))};
+  for (const id of ["sym","bal","risk","lev","tout"]) store.set(id,$(id).value);
+  for (const [k] of SET) store.set("s_"+k,$("s_"+k).value);
+  const C = cfg(); const N = Math.max(1,Math.floor(+$("tout").value||7));
+  $("st").className="status"; $("st").textContent = sym+" verisi alınıyor…"; $("go").disabled=true;
+  try{
+    const data = await Promise.all(TFS.map(([,iv])=>klines(sym,iv)));
+    const all = data.map(rows=>analyze(rows,C));
+    render(sym, build(all,C,u), data[2].length>30?backtest(data[2],C,N):null, u);
+    $("st").textContent = `${sym} · son güncelleme ${new Date().toLocaleTimeString("tr-TR",{hour:"2-digit",minute:"2-digit"})} · 5 dakikada bir yenilenir`;
+  }catch(e){
+    $("st").className="status err";
+    $("st").textContent = (e instanceof TypeError ? "Binance'e bağlanılamadı. İnternet bağlantını kontrol et." : e.message);
+  }finally{ busy=false; $("go").disabled=false; }
+}
+$("f").addEventListener("submit", e=>{ e.preventDefault(); run(); });
+setInterval(()=>{ if (document.visibilityState==="visible") run(); }, 5*60*1000);
+document.addEventListener("visibilitychange", ()=>{ if (document.visibilityState==="visible") run(); });
+window.CRT = {analyze, build, backtest, trade};
+run();
+}
+</script>
+</body>
+</html>
