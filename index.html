@@ -77,6 +77,12 @@ h3{font-size:16px;margin:16px 0 2px}
 .checks .y{color:var(--buy);font-weight:700}.checks .x{color:var(--sell);font-weight:700}.checks .w{color:var(--mute);font-weight:700}
 .order.buy .checks .y,.order.sell .checks .y,.order.buy .checks .x,.order.sell .checks .x{color:#fff}
 .prio{background:var(--acc)!important;color:#fff}
+.alarm{display:block;font-size:16px;font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums}
+.trow{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-top:8px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px}
+.trow .d{grid-column:1/-1;font-size:13px;color:var(--mute)}
+.trow .warn{grid-column:1/-1;font-size:14px;font-weight:700;color:var(--sell)}
+.trow .good{grid-column:1/-1;font-size:14px;font-weight:700;color:var(--buy)}
+.trow button{grid-column:1/-1;min-height:40px;margin-top:6px}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -85,6 +91,11 @@ h3{font-size:16px;margin:16px 0 2px}
 <h1>CRT Emir</h1>
 <p class="sub">v4 kuralları: günlük CRT sweep sinyali, coin ve BTC trendi yönünde, 1 saatlik onayla giriş, hedef 2R. Veri Binance USDⓈ-M vadeli.</p>
 
+<section class="scan" id="mytr">
+  <h2>İşlemlerim</h2>
+  <p class="sub" id="trmeta">Girdiğin işlemler burada izlenir: hedef ya da stop görüldü mü, 7 günlük süre ne zaman doluyor.</p>
+  <div id="trlist"></div>
+</section>
 <section class="scan">
   <h2>Piyasa taraması</h2>
   <p class="sub" id="scmeta">Binance vadeli USDT çiftlerini v4 kurallarıyla tarar. Hacmi düşük coinler elenir.</p>
@@ -111,6 +122,14 @@ h3{font-size:16px;margin:16px 0 2px}
 <h2>Detaylar</h2>
 <div id="detail"></div>
 
+<details class="foot"><summary>Yarı otomatik kullanım</summary><div class="in"><ol class="after">
+<li>Her sabah 08:30'da tarama otomatik yapılır (Kestirmeler otomasyonu). "Onay bekleniyor" listesindeki her coinin <b>alarm fiyatını</b> gör.</li>
+<li>15:00'te (TR) alarm fiyatı kesinleşir. Binance uygulamasında coin sayfasında zil simgesine dokun ve o fiyata fiyat alarmı kur.</li>
+<li>Alarm çalınca bu uygulamayı aç. Liste kendiliğinden yenilenir. Coin "Şimdi gir"e geçtiyse ona dokun. Henüz geçmediyse saat başı kapanışını bekle ve tekrar aç.</li>
+<li>Emir kartındaki miktar, kaldıraç (izole), stop ve hedefle Binance'te emri gir. TP/SL kutusunu işaretleyip stop ve hedefi aynı anda yaz.</li>
+<li>"Bu işleme girdim" düğmesine bas. İşlem "İşlemlerim"de izlenir. 7 gün dolunca uygulama kapatmanı söyler.</li>
+<li>Günde en fazla 3 yeni işlem aç. Gece uyurken gelen onayları kovalama: onaydan sonra fiyat 0,5R'den fazla kaçtıysa işlemi geç.</li>
+</ol></div></details>
 <details class="foot"><summary>Ayarlar</summary><div class="in" id="set"></div></details>
 <p class="foot">Kurallar 106 coinde 2023–2026 saatlik veriyle test edildi: işlem başına ortalama +0,16R (komisyon dahil, fonlama hariç), kazanma oranı yaklaşık %47. Geçmiş sonuç gelecek için garanti değildir. Veri: fapi.binance.com, mum sınırı 00:00 UTC (03:00 TR). Likidasyon izole marjinde tahmindir. Bu bir hesap aracıdır, yatırım tavsiyesi değildir.</p>
 </main>
@@ -201,8 +220,10 @@ function confirm(sig, hours, C, now){
     if (side>0 ? H[j].l<=stop : H[j].h>=stop) return {state:"iptal", at:H[j].t+HOUR, n:H.length};
   }
   if (H.length>=24 || now>=sig.t+2*DAY) return {state:"sure", n:H.length};
-  let lvl=null; if (H.length>=K){ const L=H.slice(-K); lvl = side>0 ? Math.max(...L.map(r=>r.h)) : Math.min(...L.map(r=>r.l)); }
-  return {state:"bekliyor", level:lvl, from:sig.t+DAY+K*HOUR, until:sig.t+2*DAY, n:H.length};
+  let lvl=null, prov=null;
+  if (H.length>=K){ const L=H.slice(-K); lvl = side>0 ? Math.max(...L.map(r=>r.h)) : Math.min(...L.map(r=>r.l)); }
+  else if (H.length){ prov = side>0 ? Math.max(...H.map(r=>r.h)) : Math.min(...H.map(r=>r.l)); }
+  return {state:"bekliyor", level:lvl, prov, from:sig.t+DAY+K*HOUR, until:sig.t+2*DAY, n:H.length};
 }
 function trade(side, entry, stop, tp, C, u){
   const risk=Math.abs(entry-stop), qty=risk?u.bal*u.risk/risk:0, sr=stop/entry;
@@ -233,20 +254,24 @@ function render(r, C, u, now){
   } else if (conf.state==="onay" && conf.after==="açık"){
     const t=trade(sig.side,conf.entry,sig.stop,conf.tp,C,u), buy=sig.side>0;
     const lines=[["Emir tipi",buy?"ALIŞ (Long)":"SATIŞ (Short)"],["Giriş (onay fiyatı)",fp(t.entry)],["Stop",fp(t.stop)],["Hedef (2R)",fp(t.tp)],
-      ["Miktar",fq(t.qty)+" "+coin],["Kaldıraç (izole)",t.levUse+"x"],["Marjin",f2(t.margin)+" USDT"],["Stop olursa zarar",f2(u.bal*u.risk)+" USDT"],["Tahmini likidasyon",fp(t.liq)],["Son fiyat",fp(r.price)]];
+      ["Miktar",fq(t.qty)+" "+coin],["Kaldıraç (izole)",t.levUse+"x"],["Pozisyon değeri",f2(t.qty*t.entry)+" USDT"],["Marjin",f2(t.margin)+" USDT"],["Stop olursa zarar",f2(u.bal*u.risk)+" USDT"],["Tahmini likidasyon",fp(t.liq)],["Son fiyat",fp(r.price)]];
     const moved = Math.abs(r.price-t.entry)/t.risk;
-    const warn = t.maxL<1 ? "Stop çok uzak, güvenli kaldıraç yok: bu işleme girme." : t.margin>u.bal ? "Bakiye bu işlem için yetersiz." :
-      moved>0.5 ? `Fiyat onaydan beri girişten ${f2(moved)}R uzaklaştı. Girmek istersen limit emri giriş fiyatına koy, dolmazsa işlemi geç.` : "";
+    const warn = [t.maxL<1 ? "Stop çok uzak, güvenli kaldıraç yok: bu işleme girme." : t.margin>u.bal ? "Bakiye bu işlem için yetersiz." : "",
+      moved>0.5 ? `Fiyat onaydan beri girişten ${f2(moved)}R uzaklaştı. Girmek istersen limit emri giriş fiyatına koy, dolmazsa işlemi geç.` : "",
+      t.qty*t.entry<100 ? `Pozisyon değeri ${f2(t.qty*t.entry)} USDT. Binance bazı coinlerde daha küçük emri kabul etmez (BTC için 100, ETH için 20 USDT). Emir reddedilirse bu işlemi geç, riski büyütme.` : ""].filter(Boolean).join(" ");
     const txt=`${sym} günlük CRT v4\n${buy?"ALIŞ":"SATIŞ"} ${fp(t.entry)}\nStop ${fp(t.stop)}\nHedef ${fp(t.tp)}\nMiktar ${fq(t.qty)} ${coin}, ${t.levUse}x izole`;
     html=`<div class="order ${buy?"buy":"sell"}"><div class="head">${buy?"ALIŞ":"SATIŞ"} EMRİ GİR</div>
       <div class="why">Dünkü sweep sinyali bütün filtrelerden geçti, 1 saatlik onay ${tr(conf.at)}'de geldi.</div>
       <div class="kv">${lines.map(([k,v])=>`<div>${esc(k)}</div><div class="v">${esc(v)}</div>`).join("")}${t.levUse<u.lev?`<div class="n">Güvenlik payı için ${u.lev}x yerine ${t.levUse}x kullan.</div>`:""}${warn?`<div class="n">${esc(warn)}</div>`:""}</div>
-      <button class="copy" id="cp" type="button">Emri kopyala</button></div>
+      <button class="copy" id="cp" type="button">Emri kopyala</button><button class="copy" id="took" type="button">Bu işleme girdim, takibe al</button></div>
       <ul class="after"><li>Stop ve hedefi emirle birlikte gir. Ara kâr alma ve stopu girişe çekme yok.</li><li>7 gün içinde stop ya da hedef gelmezse pozisyonu kapat.</li><li>Aynı gün en fazla ${C.MaxDaily} yeni işlem aç.</li><li>Fiyat ve miktarı borsanın küsurat kurallarına göre yuvarla.</li></ul>`;
+    const rec={sym, side:sig.side, entry:t.entry, stop:t.stop, tp:t.tp, qty:t.qty, lev:t.levUse, sigT:sig.t, at:Date.now()};
+    setTimeout(()=>{ const k=$("took"); if(k){ if (trades().some(x=>x.sym===sym&&x.sigT===sig.t)) { k.textContent="Takipte"; k.disabled=true; }
+      k.onclick=()=>{ const L=trades(); if(!L.some(x=>x.sym===sym&&x.sigT===sig.t)){ L.push(rec); saveTrades(L); } k.textContent="Takibe alındı"; k.disabled=true; showTrades(); }; } });
     setTimeout(()=>{ const b=$("cp"); if(b) b.onclick=async()=>{ try{ await navigator.clipboard.writeText(txt); b.textContent="Kopyalandı"; }catch(e){ b.textContent="Kopyalanamadı"; } }; });
   } else {
     const msg = conf.state==="bekliyor"
-      ? (conf.level==null ? `Onay ${tr(conf.from)}'den itibaren mümkün. 1 saatlik mum son ${C.ConfK} saatin ${sig.side>0?"tepesinin üstünde":"dibinin altında"} kapanmalı. Pencere ${tr(conf.until)}'de kapanır.`
+      ? (conf.level==null ? `${conf.prov!=null?`Geçici alarm fiyatı ${fp(conf.prov)}, ${tr(conf.from)}'de kesinleşir. `:""}Onay ${tr(conf.from)}'den itibaren mümkün. 1 saatlik mum son ${C.ConfK} saatin ${sig.side>0?"tepesinin üstünde":"dibinin altında"} kapanmalı. Pencere ${tr(conf.until)}'de kapanır.`
         : `Tetik: 1 saatlik mum ${fp(conf.level)} ${sig.side>0?"üstünde":"altında"} kapanırsa ${SIDE(sig.side)}. Stop ${fp(sig.stop)}. Pencere ${tr(conf.until)}'de kapanır.`)
       : conf.state==="iptal" ? `Onay gelmeden stop seviyesi (${fp(sig.stop)}) görüldü, sinyal iptal.`
       : conf.state==="sure" ? "24 saatlik onay penceresi doldu, onay gelmedi. Sinyal geçersiz."
@@ -282,6 +307,47 @@ async function run(){
   }finally{ busy=false; $("go").disabled=false; }
 }
 
+// ---------- my trades ----------
+const trades = () => { try{ return JSON.parse(store.get("trades","[]"))||[] }catch(e){ return [] } };
+const saveTrades = L => store.set("trades", JSON.stringify(L));
+async function tradeStatus(x, C, now){
+  const h0=Math.floor(x.at/HOUR)*HOUR;
+  const hs=(await klines(x.sym,"1h",Math.min(1000,Math.ceil((now-h0)/HOUR)+1),h0));
+  let hit=null, at=null;
+  for (const r of hs){
+    if (x.side>0 ? r.l<=x.stop : r.h>=x.stop){ hit="stop"; at=r.t; break; }
+    if (x.side>0 ? r.h>=x.tp : r.l<=x.tp){ hit="hedef"; at=r.t; break; }
+  }
+  return {hit, at, price: hs.length?hs[hs.length-1].c:NaN};
+}
+async function showTrades(){
+  const L=trades(), C=cfg(), now=Date.now(), el=$("trlist");
+  const cl=JSON.parse(store.get("closed","[]")||"[]");
+  const today=new Date(now).toISOString().slice(0,10), nToday=L.concat(cl).filter(x=>new Date(x.at).toISOString().slice(0,10)===today).length;
+  const sumR=cl.reduce((a,x)=>a+(x.R||0),0);
+  $("trmeta").textContent=`Bugün açılan: ${nToday}/${C.MaxDaily}`+(cl.length?` · kapanan ${cl.length} işlem, toplam ${f2(sumR)}R`:"")+".";
+  if (!L.length){ el.innerHTML='<p class="sub">Takipte işlem yok. Emir kartındaki "Bu işleme girdim" düğmesiyle eklenir.</p>'; return; }
+  const st=await Promise.all(L.map(x=>tradeStatus(x,C,now).catch(()=>null)));
+  el.innerHTML=L.map((x,i)=>{
+    const s=st[i], left=x.at+C.TimeoutD*DAY-now, risk=Math.abs(x.entry-x.stop);
+    const curR = s&&isFinite(s.price)? x.side*(s.price-x.entry)/risk : NaN;
+    let msg;
+    if (!s) msg=`<span class="d">Veri alınamadı.</span>`;
+    else if (s.hit==="hedef") msg=`<span class="good">Hedef ${tr(s.at)} saatinde görüldü (+${f2(C.TPR)}R). Borsada kapanmış olmalı, kontrol et.</span>`;
+    else if (s.hit==="stop") msg=`<span class="warn">Stop ${tr(s.at)} saatinde görüldü (−1R). Borsada kapanmış olmalı, kontrol et.</span>`;
+    else if (left<=0) msg=`<span class="warn">${C.TimeoutD} gün doldu: pozisyonu şimdi piyasa fiyatından kapat, stop ve hedef emrini iptal et.</span>`;
+    else msg=`<span class="d">Açık · şu an ${isFinite(curR)?(curR>=0?"+":"")+f2(curR)+"R":"–"} · süre dolmasına ${Math.floor(left/DAY)} gün ${Math.floor(left%DAY/HOUR)} saat</span>`;
+    return `<div class="trow"><b>${esc(x.sym)}</b><span class="tag ${x.side>0?"ok":"no"}">${x.side>0?"ALIŞ":"SATIŞ"}</span>
+      <span class="d">Giriş ${fp(x.entry)} · stop ${fp(x.stop)} · hedef ${fp(x.tp)} · ${fq(x.qty)} adet, ${x.lev}x · ${tr(x.at)}</span>${msg}
+      <button class="ghost" type="button" data-close="${i}" data-r="${s?(s.hit==="hedef"?C.TPR:s.hit==="stop"?-1:curR):""}">Kapandı, listeden çıkar</button></div>`;
+  }).join("");
+  el.querySelectorAll("[data-close]").forEach(b=>b.onclick=()=>{
+    const L2=trades(), x=L2.splice(+b.dataset.close,1)[0]; if(!x) return;
+    const c=JSON.parse(store.get("closed","[]")||"[]"); c.push({...x, R:isFinite(+b.dataset.r)&&b.dataset.r!==""?+b.dataset.r:0, closedAt:Date.now()});
+    store.set("closed",JSON.stringify(c)); saveTrades(L2); showTrades();
+  });
+}
+
 // ---------- market scan ----------
 async function pool(items, n, fn, tick){
   let i=0, done=0; const out=new Array(items.length);
@@ -302,7 +368,7 @@ function showScan(d){
   if (!d) return;
   $("maxd").textContent=d.maxDaily||3;
   const hit=(h,i)=>`<button class="hit" type="button" data-sym="${esc(h.sym)}"><b>${esc(h.sym)}</b><span class="tag ${i<(d.maxDaily||3)?"prio":(h.side>0?"b":"s")}">${h.side>0?"ALIŞ":"SATIŞ"}${i<(d.maxDaily||3)?" · öncelikli":""}</span><span class="d">Giriş ${fp(h.entry)} · Stop ${fp(h.stop)} · Hedef ${fp(h.tp)} · onay ${tr(h.at)} · son fiyat ${fp(h.price)}</span></button>`;
-  const w=h=>`<button class="hit" type="button" data-sym="${esc(h.sym)}"><b>${esc(h.sym)}</b><span class="tag ${h.side>0?"b":"s"}">${h.side>0?"ALIŞ":"SATIŞ"}</span><span class="d">${h.level!=null?`Tetik ${fp(h.level)} · `:`Onay ${tr(h.from)}'den itibaren · `}stop ${fp(h.stop)} · son fiyat ${fp(h.price)}</span></button>`;
+  const w=h=>`<button class="hit" type="button" data-sym="${esc(h.sym)}"><b>${esc(h.sym)}</b><span class="tag ${h.side>0?"b":"s"}">${h.side>0?"ALIŞ":"SATIŞ"}</span><span class="d"><span class="alarm">Alarm fiyatı: ${h.level!=null?fp(h.level):h.prov!=null?fp(h.prov)+" (geçici)":"–"}</span>${h.level!=null?`Fiyat buna ${h.side>0?"çıkınca":"inince"} alarm kur. Saatlik mum ${h.side>0?"üstünde":"altında"} kapanırsa onay gelir. Seviye her saat biraz değişebilir.`:`Seviye ${tr(h.from)}'de kesinleşir, o saatte alarmı güncelle.`} · stop ${fp(h.stop)} · son fiyat ${fp(h.price)} · pencere ${tr(h.until)}'e kadar</span></button>`;
   const x=h=>`<button class="hit" type="button" data-sym="${esc(h.sym)}"><b>${esc(h.sym)}</b><span class="tag">${h.side>0?"ALIŞ":"SATIŞ"}</span><span class="d">Bugün ${h.side>0?"dünkü dibin altına":"dünkü tepenin üstüne"} iğne · son fiyat ${fp(h.price)}</span></button>`;
   $("hits").innerHTML=d.hits.length?d.hits.map(hit).join(""):'<p class="sub">Şu an onayı gelmiş coin yok.</p>';
   $("wait").innerHTML=d.wait.length?d.wait.map(w).join(""):'<p class="sub">Onay bekleyen coin yok.</p>';
@@ -321,7 +387,7 @@ async function scan(){
     for (const r of res){ if (!r) continue;
       const {sig,conf,next}=r;
       if (conf && conf.state==="onay" && conf.after==="açık") hits.push({sym:r.sym,side:sig.side,entry:conf.entry,stop:sig.stop,tp:conf.tp,at:conf.at,price:r.price,vol:vol[r.sym]||0});
-      else if (conf && conf.state==="bekliyor") waitL.push({sym:r.sym,side:sig.side,level:conf.level,from:conf.from,stop:sig.stop,price:r.price,vol:vol[r.sym]||0});
+      else if (conf && conf.state==="bekliyor") waitL.push({sym:r.sym,side:sig.side,level:conf.level,prov:conf.prov,from:conf.from,until:conf.until,stop:sig.stop,price:r.price,vol:vol[r.sym]||0});
       if (next.side && next.pass) watch.push({sym:r.sym,side:next.side,price:r.price,vol:vol[r.sym]||0});
     }
     hits.sort((a,b)=>b.vol-a.vol); waitL.sort((a,b)=>b.vol-a.vol); watch.sort((a,b)=>b.vol-a.vol);
@@ -342,12 +408,13 @@ for (const id of ["hits","wait","watch"]) $(id).addEventListener("click", e=>{
 try{ showScan(JSON.parse(store.get("scan","null"))); }catch(e){}
 
 $("f").addEventListener("submit", e=>{ e.preventDefault(); run(); });
-setInterval(()=>{ if (document.visibilityState==="visible") run(); }, 5*60*1000);
+setInterval(()=>{ if (document.visibilityState==="visible"){ run(); showTrades(); } }, 5*60*1000);
 const autoScan=()=>{ let last=0; try{ last=JSON.parse(store.get("scan","null"))?.time||0 }catch(e){}
-  if (location.hash==="#tara" || (cfg().AutoScan===1 && Date.now()-last>30*60*1000)) scan(); };
-document.addEventListener("visibilitychange", ()=>{ if (document.visibilityState==="visible") run().then(autoScan); });
+  let pend=0; try{ pend=JSON.parse(store.get("scan","null"))?.wait?.length||0 }catch(e){}
+  if (location.hash==="#tara" || (cfg().AutoScan===1 && (Date.now()-last>30*60*1000 || (pend && Date.now()-last>5*60*1000)))) scan(); };
+document.addEventListener("visibilitychange", ()=>{ if (document.visibilityState==="visible"){ showTrades(); run().then(autoScan); } });
 window.CRT={signal, confirm, trade, evalCoin, scan};
-run().then(autoScan);
+showTrades(); run().then(autoScan);
 }
 </script>
 </body>
