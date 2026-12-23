@@ -4,3 +4,4 @@ bot/durum.json.tmp
 bot/bot.log
 bot/DUR
 __pycache__/
+bot/.venv/
