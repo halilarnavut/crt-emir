@@ -1,0 +1,6 @@
+bot/config.ini
+bot/durum.json
+bot/durum.json.tmp
+bot/bot.log
+bot/DUR
+__pycache__/
